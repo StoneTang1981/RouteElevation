@@ -2,7 +2,17 @@
 
 Keep source material outside this checkout. The [frozen manifest](frozen.json) contains relative locations, digests, identifiers, splits and aggregates. Both external input roots are read-only.
 
+## RouteKit library
+
+The [launcher](README.md#quick-start) reads the published library, its staged batches and the referenced originals. For each run, keep the baseline, stage and snapshot digest recorded in `dataset.json`. Generated coordinates, survey heights and source records in `temp/research/datasets/` are local caches. Keep these out of version control.
+
+The current profile groups related routes and checks that training and evaluation stations are more than 5,100 metres apart. At stage 160, 2,645 routes went to training, 72 to evaluation, and 60 were excluded. Of the historical evaluation routes, 665 became training routes. Compare candidates on the same split.
+
+For historical replay, `--profile 1.5` uses stage 158, the [version and survey mapping](preprocessing/cohort15.json) and [frozen definitions](frozen.json). This split reproduces the 685 and 831 training counts and 667 development routes. It predates the current spatial check and does not pass it. See [preprocessing notes in Chinese](preprocessing/README.md).
+
 ## Frozen inputs
+
+Only the legacy `--archive` workflow needs the 36 intermediate files listed below. The RouteKit workflow can reconstruct the station arrays from original inputs.
 
 - The route library supplies the baseline inventory and JAXA tiles. Verify the inventory file and each referenced tile. For later material, the loader searches staged batches through 158 in reverse order and checks the expected digest.
 - The research archive contains development40, extra44 and extra51, three NPZ files totalling about 142.62 MiB, with geometry and independent survey labels for 1,297 development routes. The other 33 files (about 46.40 MiB) supply splits, extra training inputs and surveys. Preserve the original filenames and Unicode directory layout in the manifest.

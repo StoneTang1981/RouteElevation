@@ -74,21 +74,28 @@ class Route:
         return [np.maximum(d, 0).sum(), np.maximum(-d, 0).sum()]
 
 
-def original_grid(xy):
+def original_stations(xy, *, densify=True):
     # Preserve the operation order of the 26 added survey profiles from New Zealand.
     def distance(p):
         x, y = np.radians(p.T)
         a = np.sin(np.diff(y)/2)**2 + np.cos(y[1:])*np.cos(y[:-1])*np.sin(np.diff(x)/2)**2
         return np.r_[0, np.cumsum(12742000*np.arcsin(np.sqrt(a)))]
-    d = np.diff(distance(xy))
-    require(d.max() <= 500, 'gap in archived geometry')
-    n = np.maximum(1, np.ceil(d/10).astype(int))
-    i = np.repeat(np.arange(len(n)), n)
-    t = (np.arange(len(i))-np.repeat(np.cumsum(n)-n, n))/n[i]
-    dense = np.vstack([xy[:-1][i]+np.diff(xy, axis=0)[i]*t[:, None], xy[-1]])
-    s = distance(dense)
+    dense = xy
+    s = distance(xy)
+    d = np.diff(s)
+    require(d.max() <= 500 and 0 < s[-1] <= 20_000_000, 'gap or length')
+    if densify:
+        n = np.maximum(1, np.ceil(d/10).astype(int))
+        i = np.repeat(np.arange(len(n)), n)
+        t = (np.arange(len(i))-np.repeat(np.cumsum(n)-n, n))/n[i]
+        dense = np.vstack([xy[:-1][i]+np.diff(xy, axis=0)[i]*t[:, None], xy[-1]])
+        s = distance(dense)
     grid = np.linspace(0, s[-1], 2*round(s[-1]/20)+1)
-    return np.stack([np.interp(grid, s, v) for v in dense.T], axis=1)
+    return np.stack([np.interp(grid, s, v) for v in dense.T], axis=1), float(s[-1])
+
+
+def original_grid(xy):
+    return original_stations(xy)[0]
 
 
 def snapshot(library):

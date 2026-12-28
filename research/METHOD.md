@@ -6,6 +6,12 @@ Noisy heights overstate cumulative ascent. Excessive smoothing erases crests, va
 
 Let V be half the sum of absolute changes between consecutive heights. For fixed endpoints with net change Δ, ascent is V + Δ/2 and descent is V − Δ/2. The engine predicts variation and projects it onto a feasible profile. It derives both totals and 3D length from those same stations. This keeps ascent minus descent consistent with the endpoint difference.
 
+## Early experiments
+
+The [24 December 2026 study](history/early-03.md#早期首轮试验离线试验记录md) tested fixed filters and terrain-dependent weighting across 41 routes on JAXA and NASADEM. It held out one event at a time and shifted sampling locations by half a step. The report also references 518 earlier predictions. [Later experiments](history/early-02.md) used independent surveys to assess segments and complete routes. The historical 1.4 baseline is called 1.0 here.
+
+[Study 322](history/s322-00.md) estimated variation lost through sampling using a quadratic approximation at smooth turns. [Study 324](history/s324-00.md) joined this long-route correction and the ordinary neural prediction in a single profile calculation. Changes to the C++ computation require rebuilding the bridge. Compatible weights and Python training objectives can change independently.
+
 ## Engine 1.5
 
 1. [Subdivide each continuous segment](../src/elevation15.cpp) into edges of at most 10 m, then sample at roughly 20 m intervals. Bilinearly interpolate four terrain pixels at their centres. Do not feed GPX heights into the network. Reject missing samples and reserved areas.

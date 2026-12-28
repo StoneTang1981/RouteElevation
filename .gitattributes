@@ -4,3 +4,4 @@
 src/detail/prior_weights.hpp linguist-generated=true
 prebuilt/** binary
 prebuilt/README.md !binary text eol=lf diff merge
+research/prebuilt/**/*.dll binary

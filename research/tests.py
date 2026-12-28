@@ -11,7 +11,7 @@ import numpy as np
 
 from dataset import vertices, within, smooth80
 from fresh import read_manifest, isolate
-from lab_paths import ROOT, WORK, destination, new_run, runtime
+from lab_paths import PACKAGES, ROOT, WORK, destination, new_run, runtime
 from metrics import scores
 from native import Engine, Tiles, digest
 from prepare import prepare
@@ -28,6 +28,12 @@ class ResearchTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.engine.close()
+
+    def test_local_torch(self):
+        local = PACKAGES['ml'] / 'torch' / '__init__.py'
+        if not local.is_file():
+            self.skipTest('no local PyTorch installation')
+        self.assertTrue(local.samefile(torch.__file__))
 
     def test_run_paths(self):
         self.assertEqual(destination(WORK / 'trial'), WORK / 'trial')
@@ -55,6 +61,100 @@ class ResearchTests(unittest.TestCase):
             self.engine.grid([[10, .1], [10, .5]])
         with self.assertRaisesRegex(ValueError, 'excluded'):
             self.engine.grid([[4, 47], [4.001, 47]])
+
+    def test_routekit(self):
+        from dataset import original_stations
+        from preprocessing.build import build as prepare_dataset
+        from preprocessing.library import Library
+        from preprocessing.package import load, save
+        from preprocessing.split import signature
+
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            root = Path(folder)/'library'
+            base = root/'数据'
+            hashes = {}
+
+            def add(name, data):
+                file = base/name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(data)
+                hashes[name] = digest(file)
+                return hashes[name]
+
+            tile = '其他数据源/JAXA/AW3D30/v3.2/aw_10_0.tif'
+            resources = [dict(路径=tile, 类别='JAXA', SHA256=add(
+                tile, (args.manifest.parent/'example.tif').read_bytes()))]
+            routes, sources, links = [], [], []
+            for i in range(4):
+                key = str(i)
+                gpx = f'线路/case{i}.gpx'
+                sha = add(gpx, (args.manifest.parent/f'case{i}.gpx').read_bytes())
+                routes.append(dict(版本ID=key, 路线ID=key, 来源类型='公共步道', 目标路径=gpx, SHA256=sha))
+                sources.append(dict(版本ID=key, 路线摘要=sha))
+                xy, _ = original_stations(vertices(base/gpx))
+                self.assertEqual(signature(xy), signature(xy[::-1]))
+                name = f'其他数据源/独立测绘/case{i}_0.json'
+                points = [dict(lon=x, lat=y, z=300+y, measures=[dict(source_name='RGE Alti IGN')])
+                          for x, y in xy]
+                if i == 3:
+                    points[-1]['lon'] += .01
+                h = add(name, json.dumps(dict(elevations=points)).encode())
+                resources.append(dict(路径=name, 类别='独立测绘', 产品='高程服务', SHA256=h))
+                links.append(dict(版本ID=key, 资源路径=name, 路线摘要=sha, 资源摘要=h))
+            for title, records in [('路线索引/路线分类', routes), ('来源记录/路线来源', sources),
+                                   ('资源索引/资源', resources), ('关联关系/路线资源', links)]:
+                add('目录与索引/'+title+'.jsonl', '\n'.join(map(json.dumps, records)).encode())
+            raw = ''.join(f'{hashes[k]}  {k}\n' for k in sorted(hashes))
+            (base/'SHA256SUMS.txt').write_bytes(raw.encode())
+            lib = Library(root)
+            options = dict(frozen=False, fraction=.33)
+            rows, tiles, audit = prepare_dataset(lib, self.engine, **options)
+            self.assertIn('station mismatch', audit['excluded']['3'])
+            out = Path(folder)/'set'
+            out.mkdir()
+            doc = save(out, lib, rows, tiles, audit, **options)
+            self.assertEqual(doc['counts'], dict(stage1=2, stage2=2, evaluation=1, excluded=1))
+            path = out/'dataset.json'
+            restored, catalog, frozen = load(path, root)
+            self.assertFalse(frozen)
+            self.assertEqual(catalog.catalog, tiles.catalog)
+            self.assertEqual([r.role for r in rows], [r.role for r in restored])
+            np.testing.assert_array_equal(restored[0].z, rows[0].z)
+            self.assertGreater(restored[0].z.min(), 300)
+            with self.assertRaisesRegex(ValueError, 'noncontiguous'):
+                Library(root, 1)
+            overlay = root/'待导入'/'暂存'/lib.baseline/'000001'
+            overlay.mkdir(parents=True)
+            state = overlay/'状态.json'
+            change = dict(基线=lib.baseline, 前次='0'*64, 写入={})
+            state.write_bytes(json.dumps(change).encode())
+            with self.assertRaisesRegex(ValueError, 'snapshot mismatch'):
+                Library(root)
+            change['前次'] = lib.baseline
+            state.write_bytes(json.dumps(change).encode())
+            self.assertEqual(Library(root).stage, 1)
+            self.assertEqual(Library(root, 0).stage, 0)
+            clean = path.read_bytes()
+            doc['rows'][0]['group'] = 'changed'
+            path.write_bytes(json.dumps(doc).encode())
+            with self.assertRaisesRegex(ValueError, 'changed development split'):
+                load(path, root)
+            path.write_bytes(clean)
+            (out/'audit.json').write_bytes(b'{}')
+            with self.assertRaisesRegex(ValueError, 'changed input'):
+                load(path, root)
+
+    def test_group_assignment(self):
+        from dataclasses import replace
+        from preprocessing.split import assign, version_hash
+        a, b, c, d = [replace(r) for r in self.rows]
+        b.family = a.family
+        c.p = b.p + [.001, 0]
+        with patch('preprocessing.split.registry', return_value=(
+                'snapshot', {version_hash(a.key): ('0', '0', '0', 'train')})):
+            assign([d, c, b, a], .75)
+        self.assertEqual({r.group for r in (a, b, c)}, {a.key})
+        self.assertEqual([r.role for r in (a, b, c, d)], ['train']*3+['eval'])
 
     def test_split(self):
         from dataclasses import replace

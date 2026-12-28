@@ -1,15 +1,22 @@
 """Train a layout-compatible two-stage candidate. No product weights are modified."""
 import os
 import struct
+import sys
 import zlib
 import numpy as np
+
+from lab_paths import PACKAGES
+from native import require
+
+# Keep the local PyTorch package and its lazy imports in this process only.
+_ml = PACKAGES['ml']
+if (_ml / 'torch' / '__init__.py').is_file():
+    sys.path.insert(0, str(_ml))
 
 os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
 import torch
 from torch import nn
 import torch.nn.functional as F
-
-from native import require
 
 SEED = 4231
 FORMAT = struct.pack('<8sII', b'E15C0001', 0xffffffff, SEED)

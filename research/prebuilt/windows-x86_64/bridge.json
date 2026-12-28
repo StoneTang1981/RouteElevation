@@ -1,0 +1,15 @@
+{
+  "target": "windows-x86_64",
+  "source": "4bb74db1f23c93708d4d38b14d156b06c4d34bbd8a295163f114f835a6b54c31",
+  "sha256": "7ec7d73f444aec070bd7c9f605160325cf29d5c4b7f01614c84df233658eef3e",
+  "flags": [
+    "-std=c++17",
+    "-O3",
+    "-ffp-contract=off",
+    "-shared",
+    "-static",
+    "-s",
+    "-Wl,--no-insert-timestamp"
+  ],
+  "compiler": "LLVM-MinGW clang 22.1.7 (x86_64-w64-windows-gnu)"
+}

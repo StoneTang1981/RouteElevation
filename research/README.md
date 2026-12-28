@@ -2,10 +2,34 @@
 
 [Method](METHOD.md) · [Data guide](DATA.md) · [Results and next experiments](ROADMAP.md) · [Archive index](history/README.md)
 
+## Quick start
+
+[中文指南](README.zh-CN.md) · [Pinned dependencies](bootstrap/versions.json) · [Data preparation](DATA.md#routekit-library)
+
+From the repository root on Windows x64, choose one command.
+
+~~~powershell
+.\train.cmd
+.\train.cmd setup
+.\train.cmd test
+.\train.cmd train --library "D:\RouteData"
+~~~
+
+With no arguments the launcher trains on synthetic data. Use `setup` to check dependencies or `test` for the regression suite. With a real library, `train` builds a fresh dataset and continues from 324C for one epoch per stage. Use `--start scratch`, `--epochs 36 48` or `--device cuda` to override those defaults. The lower-level `run.py` commands below have their own defaults.
+
+To compare candidates on the same split, set `ROUTE_DATA` to the library root and run `.\train.cmd prepare` once. Pass the resulting `dataset.json` to `.\train.cmd train --dataset <path>` and `.\train.cmd replay --dataset <path>`. Use `prepare --profile 1.5` for historical comparisons. Keep the library available for terrain tiles.
+
+Windows uses a compatible 64-bit Python 3.12–3.14 with pip (excluding 3.14.1), or downloads a verified local Python and pip. Missing packages come from PyPI and the official PyTorch index. Installs stay under `tools/`. For offline installation set `ROUTE_WHEELS` to a local wheel directory. If Python is missing, include `python-3.14.3-embed-amd64.zip` and `pip-26.0.1-py3-none-any.whl` there.
+
+The launcher checks the Windows x64 [prebuilt bridge](prebuilt/windows-x86_64/bridge.json) against the C++ sources and library digest. A change to the native engine triggers a local build under `temp/research/build/`. Set `CXX` to a C++17 compiler executable (LLVM-MinGW on Windows) or put its path in `tools/compiler/cxx.txt`. Other platforms can use `python -B research/start.py` with a compatible Python, pip, compiler and binary packages.
+
+## Manual workflow
+
 | Available inputs | Start here |
 |---|---|
 | A fresh checkout | Train both stages from random initialization with four synthetic routes. |
 | Your own routes and independent surveys | Prepare a separate manifest and compare the candidate with C. |
+| A RouteKit library | Use [prepare_dataset.py](prepare_dataset.py) and pass `--library` and `--dataset` to [run.py](run.py). |
 | The frozen 1.5 inputs | Replay the 667 development routes and continue training C with the registered 685 and 831 routes. |
 
 The research bridge is separate from the production SDK. By default [lab_paths.py](lab_paths.py) creates a unique run directory under `temp/research/runs/`. The examples use fixed names to make the next command easy to run. For a repeat, supply a new name or omit `--out`. An explicit output path must be new, separate from the inputs and either outside the checkout or under `temp/`. The build, synthetic data and process-local temporary files use the build, practice and runtime subdirectories of `temp/research/` respectively. Reuse existing practice data by skipping the demo generation command. Training, replay and tests run offline.
@@ -48,6 +72,8 @@ The demo generates a synthetic tile, four artificial routes and an independent a
 The `--independent` option skips loading B and C. The built-in prior and projection constraints remain active. Omit it to compare the prior, B, C and a candidate. Synthetic scores only test the pipeline. For actual research, replace the example with [your manifest](DATA.md).
 
 ## Replay or continue training
+
+The following commands use the legacy archive. The quick start above rebuilds the same historical split from a RouteKit library with `--profile 1.5`.
 
 Set `$env:ROUTE_DATA` to the read-only route library and `$env:ELEVATION_ARCHIVE` to the read-only study archive. See [frozen inputs](DATA.md#frozen-inputs). Replay needs the evaluation subset. Training needs the full set.
 

@@ -91,8 +91,15 @@ class Tiles:
 
 class Engine:
     def __init__(self, path):
-        options = {'winmode': 0} if hasattr(ct, 'WinDLL') else {}
-        self.api = ct.CDLL(str(Path(path).resolve(strict=True)), **options)
+        file = str(Path(path).resolve(strict=True))
+        try:
+            # On Windows also search the bridge directory for its compiler runtime.
+            self.api = ct.CDLL(file)
+        except FileNotFoundError:
+            if not hasattr(ct, 'WinDLL'):
+                raise
+            # Older local builds use the compiler environment on PATH.
+            self.api = ct.CDLL(file, winmode=0)
         self.handle = ct.c_void_p()
         self.tags = []
         i, p, d, c = ct.c_int, ct.c_void_p, ct.c_double, ReadTile

@@ -4,6 +4,8 @@ Compute an elevation profile, ascent, descent, horizontal distance and 3D distan
 
 [Native and WebAssembly SDK](prebuilt/README.md) · [C++ integration](docs/integration.md) · [Accuracy report](docs/accuracy.md) · [Offline dashboard](docs/comparison.html) · [CSV](docs/comparison.csv) · [Research and training](research/README.md)
 
+**Start training on Windows x64** with `.\train.cmd` from the repository root. It sets up local dependencies and runs both training stages on synthetic routes. For a real RouteKit library, use `.\train.cmd train --library "D:\RouteData"`. See the [training guide](research/README.md#quick-start) or [中文指南](research/README.zh-CN.md).
+
 ## Choose a model
 
 Start with [324C](models/324C.e15), a single model (134,012 bytes). On 467 regular routes it averaged **15.03 m** of error. The [324B ensemble](models/324B.e15) combines 30 models and had a lower 90th percentile error, especially on short routes. Both share a long-route correction and produced identical profiles on the 39 regular long routes.

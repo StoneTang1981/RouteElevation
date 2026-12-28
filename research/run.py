@@ -17,13 +17,14 @@ def store(out, name, obj):
         file.write(text+'\n')
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('action', choices=['replay', 'train'])
     ap.add_argument('--bridge', type=Path, required=True, help='research library built from bridge.cpp')
     ap.add_argument('--out', type=Path, help='new run directory (default: temp/research/runs/<unique>)')
     ap.add_argument('--manifest', type=Path, help='new cohort, independent of all historical data')
-    ap.add_argument('--library', type=Path, help='route library root for the frozen cohort')
+    ap.add_argument('--dataset', type=Path, help='dataset.json from prepare_dataset.py, with --library')
+    ap.add_argument('--library', type=Path, help='RouteKit library root')
     ap.add_argument('--archive', type=Path, help='parent of 1.5.0研究-15')
     ap.add_argument('--start', choices=['scratch', 'C'], default='scratch')
     ap.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
@@ -33,13 +34,12 @@ def main():
     ap.add_argument('--short-only', action='store_true',
                     help='also evaluate the candidate below 10 km and frozen C elsewhere')
     ap.add_argument('--independent', action='store_true', help='new cohort without B or C weights')
-    args = ap.parse_args()
-    frozen = not args.manifest
+    args = ap.parse_args(argv)
     training = args.action == 'train'
-    dirs = [args.library, args.archive]
-    if not (all(dirs) if frozen else not any(dirs)):
-        ap.error('supply --manifest OR --library and --archive')
-    if args.independent and (frozen or args.start != 'scratch'):
+    if (sum(bool(x) for x in (args.manifest, args.dataset, args.archive)) != 1
+            or bool(args.library) == bool(args.manifest)):
+        ap.error('supply --manifest, or --library with one of --dataset and --archive')
+    if args.independent and (args.archive or args.start != 'scratch'):
         ap.error('--independent requires a new cohort and no warm start')
     if (training and args.candidate) or (not training and args.start != 'scratch'):
         ap.error('use --candidate with replay, --start with train')
@@ -47,7 +47,9 @@ def main():
         ap.error('--short-only needs a candidate and reference C')
     rate = args.lr if args.lr is not None else (.00003 if args.start == 'C' else .001)
     require(min(args.epochs) >= 1 and math.isfinite(rate) and rate > 0, 'invalid training schedule')
-    roots = dirs if frozen else [args.manifest.resolve().parent]
+    roots = [p for p in (args.library, args.archive) if p]
+    if args.manifest or args.dataset:
+        roots.append((args.manifest or args.dataset).resolve().parent)
     if args.out is None or destination(args.out, roots).is_relative_to(TEMP):
         runtime(roots)
     engine = Engine(args.bridge)
@@ -59,8 +61,15 @@ def main():
                 models[label] = checked(file, sha).read_bytes()
         if args.candidate:
             models['candidate'] = args.candidate.read_bytes()
-        if frozen:
-            routes, tiles = cohort(*dirs, training)
+        frozen = bool(args.archive)
+        if args.dataset:
+            from preprocessing.package import load
+            routes, tiles, frozen = load(args.dataset, args.library)
+            if frozen and args.independent:
+                ap.error('1.5 requires the reference models')
+            source = digest(args.dataset)
+        elif frozen:
+            routes, tiles = cohort(args.library, args.archive, training)
             source = digest(HERE/'frozen.json')
         else:
             from fresh import read_manifest
@@ -71,10 +80,12 @@ def main():
         require(test and (not training or train), 'empty train or evaluation split')
         out = new_run(args.out, roots, args.action)
         print('output', out, flush=True)
-        synthetic = not frozen and json.loads(args.manifest.read_bytes()).get('synthetic') is True
+        synthetic = bool(args.manifest) and json.loads(args.manifest.read_bytes()).get('synthetic') is True
         plan = dict(source=source, synthetic=synthetic, frozen=frozen, bridge=digest(args.bridge), action=args.action,
                     short_only=args.short_only,
-                    code={p.name: digest(p) for p in sorted(HERE.glob('*.py'))},
+                    code={p.relative_to(HERE).as_posix(): digest(p)
+                          for folder in (HERE, HERE/'preprocessing')
+                          for p in sorted(folder.glob('*.py'))},
                     models={k: hashlib.sha256(b).hexdigest() for k, b in models.items()},
                     eval_count=len(test), train_count=len(train))
         if training:
@@ -120,6 +131,7 @@ def main():
               frozen_metrics_verified=frozen, plan=digest(out/'plan.json')))
     finally:
         engine.close()
+    return out
 
 
 if __name__ == '__main__':
