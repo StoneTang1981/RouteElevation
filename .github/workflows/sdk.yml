@@ -1,0 +1,56 @@
+name: Binary SDK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  binaries:
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ubuntu-24.04, macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify bundles
+        run: cmake -P tests/verify_models.cmake
+      - name: Windows x64
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          mkdir out\windows-x64
+          cl /nologo /std:c++17 /EHsc /O2 /MT /fp:strict /Iinclude /LD src\abi.cpp src\elevation15.cpp /Fe:out\windows-x64\route_elevation.dll /link /IMPLIB:out\windows-x64\route_elevation.lib || exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /MT /Iinclude tests\abi.cpp out\windows-x64\route_elevation.lib /Fe:check.exe || exit /b 1
+          set "PATH=%CD%\out\windows-x64;%PATH%"
+          check.exe || exit /b 1
+          dumpbin /exports out\windows-x64\route_elevation.dll
+          del /q out\windows-x64\*.exp 2>nul
+          exit /b 0
+      - name: Apple
+        if: runner.os == 'macOS'
+        run: bash sdk/apple.sh
+      - name: Linux and Android
+        if: runner.os == 'Linux'
+        run: bash sdk/linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ runner.os }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 3
+      - name: WebAssembly
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install --no-install-recommends -y emscripten
+          bash sdk/web.sh
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: web
+          path: web/*.wasm
+          if-no-files-found: error
+          retention-days: 3
