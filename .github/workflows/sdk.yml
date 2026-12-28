@@ -1,9 +1,16 @@
 name: Binary SDK
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      web_only:
+        description: Build just the WebAssembly library
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   binaries:
+    if: ${{ !inputs.web_only }}
     runs-on: ${{ matrix.host }}
     timeout-minutes: 15
     strategy:
@@ -41,14 +48,20 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 3
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -P tests/verify_models.cmake
       - name: WebAssembly
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install --no-install-recommends -y emscripten
           bash sdk/web.sh
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
         with:
           name: web
           path: web/*.wasm

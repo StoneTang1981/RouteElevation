@@ -5,10 +5,16 @@ console.log(WebAssembly.Module.imports(mod), WebAssembly.Module.exports(mod));
 let missing = false;
 const imports = {env:{re_sample:(x,y)=>missing ? NaN :
     200+3*Math.abs(x%34-17)+2*Math.abs(y%18-9)+(x+y)%5,
-    emscripten_notify_memory_growth:()=>{}},wasi_snapshot_preview1:{}};
-for (const {module,name} of WebAssembly.Module.imports(mod)) {
-  if (module === 'wasi_snapshot_preview1') imports[module][name]=()=>{throw Error(name)};
-}
+    emscripten_notify_memory_growth:()=>{}},wasi_snapshot_preview1:{
+      environ_sizes_get(count,size) {
+        const memory = new DataView(e.memory.buffer);
+        memory.setUint32(count,0,true);
+        memory.setUint32(size,0,true);
+        return 0;
+      },
+      environ_get:()=>0,
+      proc_exit:status=>{throw Error("exit "+status)}
+    }};
 const e = new WebAssembly.Instance(mod,imports).exports;
 e._initialize();
 assert.equal(e.re_abi(),1);
