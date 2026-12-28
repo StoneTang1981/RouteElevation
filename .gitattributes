@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.e15 binary
+*.csv text eol=crlf
+src/detail/prior_weights.hpp linguist-generated=true
