@@ -1,21 +1,28 @@
-# RouteElevation · 路线高程引擎
+# RouteElevation
 
-给定一段连续的 WGS84 路线和已校验的 AW3D30 v3.2 图幅，计算校准高程剖面、累计上升、下降、水平距离和三维距离。C++17 静态库，无 Qt、Python、GPU 或网络运行时依赖。当前引擎标识为 `1.5.0-research.BC`，模型容器为 `1.0.0`。PCS 端接入尚待完成。
+Compute an elevation profile, ascent, descent, horizontal distance and 3D distance from a WGS84 route and verified JAXA AW3D30 v3.2 terrain. The C++17 engine runs offline without Qt, Python or a GPU. The host supplies terrain and weights.
 
-[各平台预编译库与接入指南](prebuilt/README.md) · [PCS 集成说明](docs/PCS高程集成说明_Codex.md) · [精度与适用范围](docs/高程算法精度比较.md) · [离线看板](docs/对比看板.html) · [汇总 CSV](docs/精度比较.csv)
+[Native and WebAssembly SDK](prebuilt/README.md) · [C++ integration](docs/integration.md) · [Accuracy report](docs/accuracy.md) · [Offline dashboard](docs/comparison.html) · [CSV](docs/comparison.csv) · [Research and training](research/README.md)
 
-| 目录 | 内容 |
-|---|---|
-| [include](include/elevation15.hpp) | 公开 C++ 接口 |
-| [src](src/elevation15.cpp) | 地形取样、1.0 先验、神经网络推理与剖面投影 |
-| [models](models) | 首选 [C 单套权重](models/324C.e15)，另有 [B 集成权重](models/324B.e15) 供对照 |
-| [prebuilt](prebuilt/README.md) | Android、iOS、Windows、macOS、Linux 和 WebAssembly 的 ABI 1 交付件及 SHA-256 校验值 |
-| [tests](tests) | 权重完整性、边界、数值基准和 GPX 读写参考用例 |
-| [docs](docs) | 集成契约和精度评估 |
+## Choose a model
 
-## 构建与验证
+Start with [324C](models/324C.e15), a single model (134,012 bytes). On 467 regular routes it averaged **15.03 m** of error. The [324B ensemble](models/324B.e15) combines 30 models and had a lower 90th percentile error, especially on short routes. Both share a long-route correction and produced identical profiles on the 39 regular long routes.
 
-使用支持 C++17 的编译器和 CMake 3.16 以上版本。在仓库根目录执行，构建目录放在工程外。GPX 测试可选用 Python 3.9 以上版本，仅依赖标准库。Windows 后台测试沿用开发环境的受保护测试入口。
+| Metric | PCS | Adaptive | 1.0 | B (30) | C (1) | Zepp | 2bulu |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Regular P90 | 18.60% | 13.22% | 9.47% | **6.72%** | 7.16% | 20.42% | 23.93% |
+| Short P90 | 21.32% | 14.78% | 10.64% | **8.88%** | 10.07% | 21.06% | 24.21% |
+| Medium P90 | 16.24% | 12.08% | 8.58% | 6.27% | **5.96%** | 17.57% | 20.95% |
+| Long P90 | 13.16% | 7.91% | 3.64% | **3.52%** | **3.52%** | 13.53% | 13.43% |
+| Regular mean error (m) | 48.87 | 30.45 | 17.37 | 15.12 | **15.03** | 51.15 | 61.72 |
+| Long mean error (m) | 206.03 | 116.87 | 37.52 | **34.59** | **34.59** | 188.24 | 177.75 |
+| Low relief (m/km) | 2.41 | 2.67 | **0.53** | 0.72 | 0.72 | 3.90 | 5.30 |
+
+The first five methods use terrain. The last two replay app-specific rules on GPX elevations. The [report](docs/accuracy.md) explains the different inputs, the family weighting and the limits of this development sample. Download the [interactive dashboard](docs/comparison.html) and open it locally to explore all groups.
+
+## Build and test
+
+Use CMake 3.16 or later and a C++17 compiler. Python 3.9 or later adds the fourth test, a standard-library GPX round trip.
 
 ~~~sh
 cmake -S . -B ../RouteElevation-build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
@@ -23,14 +30,14 @@ cmake --build ../RouteElevation-build --config Release --parallel
 cmake -E chdir ../RouteElevation-build ctest -C Release --output-on-failure
 ~~~
 
-默认独立构建启用 CTest。完整运行应通过四组测试，缺少 Python 时仅注册前三组。验证权重也可直接执行 `cmake -P tests/verify_models.cmake`。作为子项目接入时不注册测试，链接目标为 `elevation15::core`。
+To verify only the model files, run `cmake -P tests/verify_models.cmake`. When used as a subproject, link `elevation15::core`. The engine ID is `1.5.0-research.BC` and the weight format is `1.0.0`.
 
-## 最小用法
+## Evaluate one segment
 
 ~~~cpp
 #include "elevation15.hpp"
 
-// 由宿主核验权重包，提供可定位的二进制流、连续路线和原始像元读取回调。
+// Supply a verified seekable stream, one continuous segment and raw terrain samples.
 elevation15::Profile calculate(std::istream& verified,
                                const elevation15::Route& vertices,
                                const elevation15::Pixel& pixel,
@@ -41,8 +48,16 @@ elevation15::Profile calculate(std::istream& verified,
 }
 ~~~
 
-实际批处理只载入一次权重。每个连续段单独调用，原始点距上限 500 米。回调接收全球有符号角秒格号，缺测返回 NaN。地形覆盖不足或命中研究保留区域会抛出 `MissingTerrain`，任务取消抛出 `Cancelled`。两者的处理不同，参见集成说明。
+Load the model once for a batch. Keep adjacent vertices within 500 m and split at recording gaps. The pixel callback receives signed global arc-second indices and returns raw metres or NaN. Handle `MissingTerrain` separately from `Cancelled`.
 
-## 维护边界
+## Repository guide
 
-预编译库集中放在 `prebuilt/`，权重统一从 `models/` 加载。训练输入、原始轨迹、图幅、单条路线研究数据和临时构建产物保留在工程外。更换权重时同步核验来源、兼容性、摘要和数值基准，重新运行回归。当前工程没有附带 PCS 宿主、安装包或模型更新服务。
+| Path | Contents |
+|---|---|
+| [C++](include/elevation15.hpp) and [C](include/route_elevation.h) | Public interfaces |
+| [Source](src/elevation15.cpp) | Sampling, the 1.0 prior, inference and profile projection |
+| [Prebuilt SDK](prebuilt/README.md) | Android, iOS, Windows, macOS, Linux and WebAssembly, with SHA-256 checksums |
+| [Tests](tests) | Integrity, numeric checks and GPX export examples |
+| [Research](research/README.md) | Synthetic data, training, replay and experiment records |
+
+This repository contains the engine and SDK. The PCS host, installer, model update service, original routes, terrain tiles and survey inputs are maintained separately.

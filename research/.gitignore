@@ -1,0 +1,27 @@
+# Keep real datasets external and use the ignored /temp/research/ for experiments.
+*.zip
+*.rar
+*.7z
+*.gz
+*.csv
+*.jsonl
+*.gpx
+*.kml
+*.geojson
+*.tiff
+*.tif
+*.hgt
+*.np[yz]
+*.pt
+*.pth
+*.onnx
+*.e15
+*.pkl
+*.safetensors
+*.ckpt
+.env*
+.venv/
+data/
+runs/
+outputs/
+.cache/
