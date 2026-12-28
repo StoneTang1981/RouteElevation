@@ -33,3 +33,8 @@ __pycache__/
 *.gpx
 *.tif
 .DS_Store
+!prebuilt/**/*.lib
+!prebuilt/**/*.a
+!prebuilt/**/*.so
+!prebuilt/**/*.dll
+!prebuilt/**/*.dylib
